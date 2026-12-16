@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="ms" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LIVE ANDON — Consumable Item Expiry Monitor</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono for crisp industrial telemetry -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    :root {
+      --bg-dark: #070B14;
+      --panel-dark: #0F172A;
+      --border-dark: #1E293B;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-dark);
+      color: #F8FAFC;
+      overflow-x: hidden;
+    }
+
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Blinking Animations for Andon Alerts */
+    @keyframes expiredRowBlink {
+      0%, 49% {
+        background-color: #DC2626; /* Vivid Red */
+        color: #FFFFFF;
+        box-shadow: inset 0 0 24px rgba(255, 255, 255, 0.25);
+      }
+      50%, 100% {
+        background-color: #7F1D1D; /* Deep Crimson */
+        color: #FEE2E2;
+        box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.5);
+      }
+    }
+
+    @keyframes expiredCardBlink {
+      0%, 49% {
+        background-color: #B91C1C;
+        border-color: #FCA5A5;
+        box-shadow: 0 0 30px rgba(239, 68, 68, 0.65);
+      }
+      50%, 100% {
+        background-color: #450A0A;
+        border-color: #991B1B;
+        box-shadow: 0 0 5px rgba(239, 68, 68, 0.2);
+      }
+    }
+
+    @keyframes nearExpiryRowBlink {
+      0%, 100% {
+        background-color: #F59E0B; /* Vivid Amber */
+        color: #090D16;
+      }
+      50% {
+        background-color: #B45309; /* Deep Amber */
+        color: #FEF3C7;
+      }
+    }
+
+    @keyframes nearExpiryCardBlink {
+      0%, 100% {
+        background-color: #D97706;
+        border-color: #FDE68A;
+        box-shadow: 0 0 24px rgba(245, 158, 11, 0.55);
+      }
+      50% {
+        background-color: #78350F;
+        border-color: #B45309;
+        box-shadow: 0 0 4px rgba(245, 158, 11, 0.15);
+      }
+    }
+
+    .animate-expired-row {
+      animation: expiredRowBlink 1.1s infinite ease-in-out;
+    }
+
+    .animate-expired-card {
+      animation: expiredCardBlink 1.1s infinite ease-in-out;
+    }
+
+    .animate-near-row {
+      animation: nearExpiryRowBlink 1.8s infinite ease-in-out;
+    }
+
+    .animate-near-card {
+      animation: nearExpiryCardBlink 1.8s infinite ease-in-out;
+    }
+
+    /* TV Mode Fit-to-Screen Layout */
+    body.tv-mode-active {
+      height: 100vh;
+      max-height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    body.tv-mode-active #app-container {
+      height: 100vh;
+      max-width: 100%;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    body.tv-mode-active .hide-in-tv {
+      display: none !important;
+    }
+
+    body.tv-mode-active #andon-board-wrapper {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    body.tv-mode-active #andon-table-container {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0F172A;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen selection:bg-cyan-500 selection:text-slate-950">
+
+  <div id="app-container" class="max-w-[1920px] mx-auto px-3 sm:px-6 py-3 sm:py-4">
+    
+    <!-- TOP INDUSTRIAL HEADER BAR -->
+    <header class="bg-slate-900/95 border border-slate-800 rounded-2xl px-4 py-3 sm:px-6 sm:py-3.5 shadow-2xl mb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      
+      <!-- Left: Brand & Live Status Indicator -->
+      <div class="flex items-center gap-3.5">
+        <div class="relative flex h-4 w-4 shrink-0">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-4 w-4 bg-emerald-500"></span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-xl sm:text-2xl xl:text-3xl font-black tracking-tight text-white uppercase">
+              LIVE ANDON — CONSUMABLE EXPIRY
+            </h1>
+            <span id="sync-status-badge" class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/70">
+              LIVE AUTO-CALC
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-400 font-medium">
+            Pemantauan Tarikh Luput Bahan Guna Habis • Auto-Kira Termasuk Hujung Minggu (Sabtu & Ahad)
+          </p>
+        </div>
+      </div>
+
+      <!-- Right: Real-Time Clock & Action Controls -->
+      <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2.5 sm:gap-3">
+        
+        <!-- REAL-TIME CLOCK DISPLAY (Updates every 1 second) -->
+        <div class="bg-slate-950 border border-slate-700/80 rounded-xl px-3.5 py-2 flex items-center gap-3 shadow-inner">
+          <div class="text-right">
+            <div id="live-date-display" class="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-cyan-400">
+              MEMUATKAN TARIKH...
+            </div>
+            <div id="live-clock-display" class="font-mono-num text-xl sm:text-2xl xl:text-3xl font-extrabold text-white tracking-wider leading-none mt-0.5">
+              00:00:00
+            </div>
+          </div>
+        </div>
+
+        <!-- SOUND ALARM TOGGLE BUTTON -->
+        <button id="btn-sound-toggle" onclick="toggleSoundAlarm()"
+          class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all border shadow-lg cursor-pointer bg-amber-500/20 border-amber-500 text-amber-300 hover:bg-amber-500/30"
+          title="Aktifkan atau senyapkan bunyi buzzer untuk item Expired">
+          <span id="sound-icon" class="text-lg">🔇</span>
+          <div class="text-left leading-tight">
+            <div id="sound-status-text" class="uppercase tracking-wide">BUNYI: KLIK AKTIFKAN</div>
+            <div class="text-[10px] opacity-80 font-normal">Buzzer Expired</div>
+          </div>
+        </button>
+
+        <!-- TEST BUZZER BUTTON (Hidden in TV Mode) -->
+        <button onclick="triggerTestBuzzer()"
+          class="hide-in-tv px-3 py-2.5 rounded-xl font-semibold text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all cursor-pointer"
+          title="Uji bunyi penggera Andon">
+          🔔 Uji Bunyi
+        </button>
+
+        <!-- TV MODE FULLSCREEN BUTTON -->
+        <button id="btn-tv-mode" onclick="toggleTVMode()"
+          class="flex items-center gap-2 px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm uppercase tracking-wider bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/25 transition-all cursor-pointer">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+          <span id="tv-mode-label">TV MODE</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- NAVIGATION TABS (Automatically Hidden in TV Mode) -->
+    <nav class="hide-in-tv flex flex-wrap items-center justify-between gap-2 mb-4 bg-slate-900/70 p-1.5 rounded-xl border border-slate-800">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button onclick="switchTab('andon')" id="tab-btn-andon"
+          class="px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer bg-cyan-600 text-white shadow">
+          📺 PAPARAN LIVE ANDON
+        </button>
+        <button onclick="switchTab('input')" id="tab-btn-input"
+          class="px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer text-slate-300 hover:bg-slate-800">
+          📝 DATA INPUT STOK (<span id="total-records-badge">0</span>)
+        </button>
+        <button onclick="switchTab('master')" id="tab-btn-master"
+          class="px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer text-slate-300 hover:bg-slate-800">
+          ⚙️ MASTER PART (<span id="total-parts-badge">0</span>)
+        </button>
+        <button onclick="switchTab('gsheet')" id="tab-btn-gsheet"
+          class="px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer text-slate-300 hover:bg-slate-800">
+          ☁️ SYNC GOOGLE SHEETS
+        </button>
+      </div>
+
+      <div class="text-xs text-slate-400 px-3 hidden md:block">
+        Tip: Tekan <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-slate-200 font-mono">TV MODE</kbd> untuk skrin penuh tanpa menu di monitor/TV line.
+      </div>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: LIVE ANDON TV MONITOR BOARD                                   -->
+    <!-- ===================================================================== -->
+    <main id="view-andon" class="flex-1 flex flex-col min-h-0">
+      <div id="andon-board-wrapper" class="space-y-3">
+        
+        <!-- 4 LARGE KPI SUMMARY CARDS -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          
+          <!-- KPI 1: EXPIRED / HOLD -->
+          <div id="kpi-card-expired" class="rounded-2xl border-2 border-red-800/80 bg-red-950/60 px-4 py-3 sm:px-5 sm:py-4 flex items-center justify-between transition-all">
+            <div>
+              <div class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-red-200">
+                1 - EXPIRED (STOP / HOLD)
+              </div>
+              <div class="text-[11px] sm:text-xs text-red-300/90 mt-0.5 font-medium">
+                Asingkan Segera • Blink & Bunyi
+              </div>
+            </div>
+            <div id="kpi-count-expired" class="font-mono-num text-4xl sm:text-5xl xl:text-6xl font-black text-white">
+              0
+            </div>
+          </div>
+
+          <!-- KPI 2: NEAR EXPIRY -->
+          <div id="kpi-card-near" class="rounded-2xl border-2 border-amber-700/80 bg-amber-950/50 px-4 py-3 sm:px-5 sm:py-4 flex items-center justify-between transition-all">
+            <div>
+              <div class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-200">
+                2 - NEAR EXPIRY (FEFO)
+              </div>
+              <div class="text-[11px] sm:text-xs text-amber-300/90 mt-0.5 font-medium">
+                Utamakan Guna Dahulu • Blink
+              </div>
+            </div>
+            <div id="kpi-count-near" class="font-mono-num text-4xl sm:text-5xl xl:text-6xl font-black text-amber-300">
+              0
+            </div>
+          </div>
+
+          <!-- KPI 3: NORMAL / OK -->
+          <div class="rounded-2xl border-2 border-emerald-800/80 bg-emerald-950/40 px-4 py-3 sm:px-5 sm:py-4 flex items-center justify-between">
+            <div>
+              <div class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-emerald-300">
+                3 - NORMAL / OK
+              </div>
+              <div class="text-[11px] sm:text-xs text-emerald-400/80 mt-0.5 font-medium">
+                Tempoh Sah Selamat
+              </div>
+            </div>
+            <div id="kpi-count-ok" class="font-mono-num text-4xl sm:text-5xl xl:text-6xl font-black text-emerald-400">
+              0
+            </div>
+          </div>
+
+          <!-- KPI 4: TOTAL ACTIVE LOTS -->
+          <div class="rounded-2xl border-2 border-cyan-800/80 bg-slate-900/90 px-4 py-3 sm:px-5 sm:py-4 flex items-center justify-between">
+            <div>
+              <div class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-cyan-300">
+                TOTAL ACTIVE LOTS
+              </div>
+              <div class="text-[11px] sm:text-xs text-slate-400 mt-0.5 font-medium">
+                Stok Aktif di Lantai Produksi
+              </div>
+            </div>
+            <div id="kpi-count-total" class="font-mono-num text-4xl sm:text-5xl xl:text-6xl font-black text-cyan-400">
+              0
+            </div>
+          </div>
+        </section>
+
+        <!-- MAIN PRIORITIZED ANDON TABLE -->
+        <section id="andon-table-container" class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+          <div class="overflow-x-auto h-full">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-950 text-slate-300 border-b-2 border-slate-700 text-xs sm:text-sm xl:text-base uppercase tracking-wider">
+                  <th class="py-3.5 px-4 font-extrabold">STATUS ANDON</th>
+                  <th class="py-3.5 px-3 font-extrabold">LINE / STATION</th>
+                  <th class="py-3.5 px-3 font-extrabold">PART NO.</th>
+                  <th class="py-3.5 px-3 font-extrabold">PART NAME / DESCRIPTION</th>
+                  <th class="py-3.5 px-3 font-extrabold">BATCH / LOT NO.</th>
+                  <th class="py-3.5 px-3 font-extrabold text-center">EXPIRY DATE</th>
+                  <th class="py-3.5 px-3 font-extrabold text-center">DAYS LEFT</th>
+                  <th class="py-3.5 px-4 font-extrabold text-right">QTY</th>
+                </tr>
+              </thead>
+              <tbody id="andon-table-body" class="divide-y divide-slate-800/80 text-sm sm:text-base xl:text-lg font-bold">
+                <!-- Rows injected dynamically by JS -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TV FOOTER LEGEND -->
+        <footer class="bg-slate-900/80 border border-slate-800/90 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-slate-300">
+          <div class="flex flex-wrap items-center gap-4">
+            <span class="flex items-center gap-2 font-bold text-red-400">
+              <span class="inline-block w-3.5 h-3.5 rounded bg-red-600 animate-pulse"></span>
+              EXPIRED (&le; 0 Hari): BLINK + BUNYI ALARM (STOP / HOLD)
+            </span>
+            <span class="flex items-center gap-2 font-bold text-amber-400">
+              <span class="inline-block w-3.5 h-3.5 rounded bg-amber-500 animate-pulse"></span>
+              NEAR EXPIRY (1 – Threshold Hari): BLINK SAHAJA (UTAMAKAN FEFO)
+            </span>
+            <span class="flex items-center gap-2 font-bold text-emerald-400">
+              <span class="inline-block w-3.5 h-3.5 rounded bg-emerald-600"></span>
+              NORMAL / OK: SELAMAT DIGUNAKAN
+            </span>
+          </div>
+          <div class="text-slate-400 font-mono-num text-xs">
+            Auto-Sort: Tahap Kritikal &rarr; Baki Hari Terendah
+          </div>
+        </footer>
+      </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: DATA INPUT STOK (HIDDEN IN TV MODE)                           -->
+    <!-- ===================================================================== -->
+    <section id="view-input" class="hidden space-y-5">
+      
+      <!-- Add New Batch Form -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="text-lg sm:text-xl font-extrabold text-white">➕ Tambah / Daftar Batch Consumable Baru</h2>
+            <p class="text-xs sm:text-sm text-slate-400">Masukkan maklumat stok baru masuk ke line. Baki hari & status Andon akan dikira automatik setiap hari.</p>
+          </div>
+          <button onclick="resetToDemoData()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer self-start sm:self-auto">
+            🔄 Reset Data Contoh
+          </button>
+        </div>
+
+        <form id="add-stock-form" onsubmit="handleAddStock(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-3.5 items-end">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Batch / Lot No. *</label>
+            <input type="text" id="input-lot" required placeholder="cth: LOT-2026-88A"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
+          </div>
+
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Part No. (Dari Master Part) *</label>
+            <select id="input-part-no" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-500">
+              <!-- Options populated from Master Part -->
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Expiry Date *</label>
+            <input type="date" id="input-expiry" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Qty IN *</label>
+            <input type="number" id="input-qty-in" required min="0" value="10" oninput="updateFormBalance()"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Qty OUT *</label>
+            <input type="number" id="input-qty-out" required min="0" value="0" oninput="updateFormBalance()"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Balance</label>
+            <input type="number" id="input-qty" readonly value="10"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-cyan-400 font-mono-num font-bold text-sm focus:outline-none cursor-not-allowed" />
+          </div>
+
+          <div>
+            <button type="submit"
+              class="w-full py-2.5 px-4 rounded-xl font-extrabold text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer">
+              + SIMPAN KE ANDON
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Editable Stock Log Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-lg font-extrabold text-white">📋 Senarai Log Stok Consumable (Semua Status)</h3>
+            <p class="text-xs text-slate-400">Tukar status kepada <span class="text-slate-200 font-bold">CONSUMED</span> (habis guna) atau <span class="text-amber-300 font-bold">QUARANTINE</span> (diasingkan) untuk keluarkan item daripada skrin Live Andon.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="filter-status-select" onchange="renderInputTable()" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-slate-200">
+              <option value="ALL">Semua Status</option>
+              <option value="ACTIVE" selected>ACTIVE Sahaja</option>
+              <option value="CONSUMED">CONSUMED</option>
+              <option value="QUARANTINE">QUARANTINE</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-950 text-slate-400 border-b border-slate-800 text-xs uppercase">
+                <th class="py-3 px-3">Batch / Lot No.</th>
+                <th class="py-3 px-3">Part No. & Nama</th>
+                <th class="py-3 px-3">Line / Station</th>
+                <th class="py-3 px-3">Expiry Date</th>
+                <th class="py-3 px-3 text-center">Days Left</th>
+                <th class="py-3 px-3 text-center">Qty IN</th>
+                <th class="py-3 px-3 text-center">Qty OUT</th>
+                <th class="py-3 px-3 text-center">Balance</th>
+                <th class="py-3 px-3">Item Status</th>
+                <th class="py-3 px-3">Andon Alert</th>
+                <th class="py-3 px-3 text-right">Tindakan Pantas</th>
+              </tr>
+            </thead>
+            <tbody id="input-table-body" class="divide-y divide-slate-800">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: MASTER PART REFERENCE (HIDDEN IN TV MODE)                     -->
+    <!-- ===================================================================== -->
+    <section id="view-master" class="hidden space-y-5">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <h2 class="text-lg sm:text-xl font-extrabold text-white mb-1">⚙️ Master Part & Tetapan Amaran Awal (Threshold)</h2>
+        <p class="text-xs sm:text-sm text-slate-400 mb-4 pb-3 border-b border-slate-800">
+          Daftar kod part consumable, stesen terlibat, dan berapa hari sebelum expired amaran kuning (<span class="text-amber-400 font-semibold">Near Expiry</span>) perlu berkelip.
+        </p>
+
+        <form onsubmit="handleAddMasterPart(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end mb-6">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Part No. *</label>
+            <input type="text" id="mp-part-no" required placeholder="cth: CONS-106"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
+          </div>
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Part Name / Description *</label>
+            <input type="text" id="mp-part-name" required placeholder="cth: Solder Paste SAC305 (500g)"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Line / Station *</label>
+            <input type="text" id="mp-line" required placeholder="cth: SMT Line 1"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-500" />
+          </div>
+          <div class="flex gap-2">
+            <div class="flex-1">
+              <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Warning (Hari) *</label>
+              <input type="number" id="mp-threshold" required min="1" max="90" value="7"
+                class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
+            </div>
+            <button type="submit" class="self-end px-4 py-2.5 rounded-xl font-extrabold text-sm bg-cyan-500 hover:bg-cyan-400 text-slate-950 cursor-pointer">
+              + Tambah
+            </button>
+          </div>
+        </form>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-950 text-slate-400 border-b border-slate-800 text-xs uppercase">
+                <th class="py-3 px-4">Part No.</th>
+                <th class="py-3 px-4">Part Name / Description</th>
+                <th class="py-3 px-4">Line / Station</th>
+                <th class="py-3 px-4 text-center">Near Expiry Warning (Hari)</th>
+                <th class="py-3 px-4 text-right">Padam</th>
+              </tr>
+            </thead>
+            <tbody id="master-table-body" class="divide-y divide-slate-800">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 4: GOOGLE SHEETS LIVE SYNC (HIDDEN IN TV MODE)                   -->
+    <!-- ===================================================================== -->
+    <section id="view-gsheet" class="hidden space-y-5">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl max-w-4xl">
+        <h2 class="text-xl font-extrabold text-white mb-2">☁️ Sambung Terus ke Google Sheets Anda (Pilihan)</h2>
+        <p class="text-sm text-slate-400 mb-4 leading-relaxed">
+          Jika pasukan anda sudah mengisi data di Google Sheets (<code class="text-cyan-400">DATA_INPUT</code>), anda boleh paparkan data tersebut secara automatik pada skrin Live Andon TV ini dengan bunyi penggera dan jam masa nyata.
+        </p>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 mb-5 space-y-2 text-xs sm:text-sm text-slate-300">
+          <div class="font-bold text-cyan-400 uppercase tracking-wide">Cara Dapatkan Pautan CSV Google Sheets:</div>
+          <ol class="list-decimal list-inside space-y-1 text-slate-300">
+            <li>Buka fail Google Sheets anda &rarr; Pergi ke menu <strong>File &rarr; Share &rarr; Publish to web</strong>.</li>
+            <li>Pilih tab <strong>DATA_INPUT</strong> dan tukar format daripada <em>Web page</em> kepada <strong>Comma-separated values (.csv)</strong>.</li>
+            <li>Klik <strong>Publish</strong>, salin pautan URL tersebut, dan tampal di ruangan bawah ini.</li>
+          </ol>
+        </div>
+
+        <div class="space-y-3">
+          <label class="block text-xs font-bold uppercase text-slate-400">URL CSV Google Sheets (DATA_INPUT)</label>
+          <input type="url" id="gsheet-csv-url" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=...&single=true&output=csv"
+            class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-mono focus:outline-none focus:border-cyan-500" />
+          
+          <div class="flex flex-wrap items-center gap-3 pt-2">
+            <button onclick="saveAndSyncGoogleSheet()" class="px-5 py-2.5 rounded-xl font-extrabold text-sm bg-cyan-500 hover:bg-cyan-400 text-slate-950 cursor-pointer">
+              🔄 Simpan & Tarik Data Sekarang
+            </button>
+            <button onclick="disconnectGoogleSheet()" class="px-4 py-2.5 rounded-xl font-bold text-sm bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
+              Guna Data Tempatan (Local)
+            </button>
+          </div>
+          <p id="gsheet-sync-msg" class="text-xs text-slate-400 pt-1"></p>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- TOAST NOTIFICATION BOX (Replaces alert) -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div id="toast-content" class="bg-slate-800 border border-cyan-500 text-white px-4 py-3 rounded-xl shadow-2xl font-semibold text-sm flex items-center gap-2.5">
+      <span id="toast-icon">✅</span>
+      <span id="toast-text">Maklumat dikemas kini</span>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & DEFAULT DATA INITIALIZATION
+    // =========================================================================
+    const STORAGE_KEYS = {
+      MASTER_PARTS: 'andon_master_parts_v1',
+      STOCK_LOGS: 'andon_stock_logs_v1',
+      GSHEET_URL: 'andon_gsheet_csv_url_v1'
+    };
+
+    // Helper: Get YYYY-MM-DD offset from today (accurately handles calendar days incl. weekends)
+    function getRelativeDateStr(offsetDays) {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + offsetDays);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    const DEFAULT_MASTER_PARTS = [
+      { partNo: 'CONS-101', partName: 'Solder Paste SAC305 (500g Jar)', line: 'SMT Line 1', threshold: 7 },
+      { partNo: 'CONS-102', partName: 'UV Cure Adhesive Loctite 3525', line: 'Auto-Assembly 2', threshold: 7 },
+      { partNo: 'CONS-103', partName: 'Thermal Grease Shin-Etsu G751', line: 'Final Assy Line A', threshold: 10 },
+      { partNo: 'CONS-104', partName: 'IPA Cleaning Wipes (Canister)', line: 'SMT Line 2', threshold: 5 },
+      { partNo: 'CONS-105', partName: 'Epoxy Hardener Resin Part B', line: 'Potting Station 1', threshold: 14 }
+    ];
+
+    function generateDefaultStockLogs() {
+      return [
+        {
+          id: 'log-1',
+          lotNo: 'LOT-2611-09A',
+          partNo: 'CONS-102',
+          expiryDate: getRelativeDateStr(-1), // Expired yesterday (Blink + Sound!)
+          qtyIn: 10,
+          qtyOut: 6,
+          qty: 4,
+          status: 'ACTIVE'
+        },
+        {
+          id: 'log-2',
+          lotNo: 'LOT-2612-01B',
+          partNo: 'CONS-101',
+          expiryDate: getRelativeDateStr(2), // Near Expiry (2 days left -> Blink only!)
+          qtyIn: 10,
+          qtyOut: 4,
+          qty: 6,
+          status: 'ACTIVE'
+        },
+        {
+          id: 'log-3',
+          lotNo: 'LOT-2612-04C',
+          partNo: 'CONS-103',
+          expiryDate: getRelativeDateStr(5), // Near Expiry (5 days left <= 10 threshold -> Blink only!)
+          qtyIn: 20,
+          qtyOut: 8,
+          qty: 12,
+          status: 'ACTIVE'
+        },
+        {
+          id: 'log-4',
+          lotNo: 'LOT-2612-18D',
+          partNo: 'CONS-104',
+          expiryDate: getRelativeDateStr(19), // Normal / OK
+          qtyIn: 30,
+          qtyOut: 5,
+          qty: 25,
+          status: 'ACTIVE'
+        },
+        {
+          id: 'log-5',
+          lotNo: 'LOT-2612-22E',
+          partNo: 'CONS-105',
+          expiryDate: getRelativeDateStr(34), // Normal / OK
+          qtyIn: 15,
+          qtyOut: 0,
+          qty: 15,
+          status: 'ACTIVE'
+        }
+      ];
+    }
+
+    let masterParts = [];
+    let stockLogs = [];
+    let gsheetCsvUrl = '';
+    let lastCalendarDayStr = '';
+
+    // Audio Alarm State
+    let soundEnabled = false;
+    let audioCtx = null;
+    let alarmIntervalId = null;
+    let hasActiveExpiredItems = false;
+
+    function loadState() {
+      try {
+        const savedParts = localStorage.getItem(STORAGE_KEYS.MASTER_PARTS);
+        const savedLogs = localStorage.getItem(STORAGE_KEYS.STOCK_LOGS);
+        const savedUrl = localStorage.getItem(STORAGE_KEYS.GSHEET_URL);
+
+        masterParts = savedParts ? JSON.parse(savedParts) : [...DEFAULT_MASTER_PARTS];
+        stockLogs = savedLogs ? JSON.parse(savedLogs) : generateDefaultStockLogs();
+        gsheetCsvUrl = savedUrl || '';
+
+        if (gsheetCsvUrl) {
+          document.getElementById('gsheet-csv-url').value = gsheetCsvUrl;
+        }
+      } catch (e) {
+        console.error('Error loading storage:', e);
+        masterParts = [...DEFAULT_MASTER_PARTS];
+        stockLogs = generateDefaultStockLogs();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.MASTER_PARTS, JSON.stringify(masterParts));
+        localStorage.setItem(STORAGE_KEYS.STOCK_LOGS, JSON.stringify(stockLogs));
+      } catch (e) {
+        console.error('Error saving storage:', e);
+      }
+    }
+
+    // =========================================================================
+    // 2. REAL-TIME CLOCK & AUTOMATIC MIDNIGHT DATE ROLLOVER
+    // =========================================================================
+    const MALAY_DAYS = ['AHAD', 'ISNIN', 'SELASA', 'RABU', 'KHAMIS', 'JUMAAT', 'SABTU'];
+    const MALAY_MONTHS = ['JAN', 'FEB', 'MAC', 'APR', 'MEI', 'JUN', 'JUL', 'OGOS', 'SEP', 'OKT', 'NOV', 'DIS'];
+
+    function updateRealTimeClock() {
+      const now = new Date();
+      
+      // Format Time HH:MM:SS
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      document.getElementById('live-clock-display').textContent = `${hh}:${mm}:${ss}`;
+
+      // Format Date: SABTU, 12 DIS 2026
+      const dayName = MALAY_DAYS[now.getDay()];
+      const dayNum = String(now.getDate()).padStart(2, '0');
+      const monthName = MALAY_MONTHS[now.getMonth()];
+      const yearNum = now.getFullYear();
+      const todayKey = `${yearNum}-${now.getMonth() + 1}-${now.getDate()}`;
+
+      document.getElementById('live-date-display').textContent = `${dayName}, ${dayNum} ${monthName} ${yearNum}`;
+
+      // Auto-recalculate expiry days if midnight crosses while TV monitor is running
+      if (lastCalendarDayStr && lastCalendarDayStr !== todayKey) {
+        refreshAllViews();
+      }
+      lastCalendarDayStr = todayKey;
+    }
+
+    // =========================================================================
+    // 3. WEB AUDIO API INDUSTRIAL BUZZER FOR EXPIRED ITEMS
+    // =========================================================================
+    function initAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playIndustrialBeep() {
+      try {
+        initAudioContext();
+        const now = audioCtx.currentTime;
+
+        // Dual-tone industrial Andon pulse (3 short urgent beeps)
+        for (let i = 0; i < 3; i++) {
+          const startTime = now + i * 0.22;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(880, startTime); // High attention A5 tone
+          osc.frequency.setValueAtTime(660, startTime + 0.08);
+
+          gain.gain.setValueAtTime(0.001, startTime);
+          gain.gain.exponentialRampToValueAtTime(0.22, startTime + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.16);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc.start(startTime);
+          osc.stop(startTime + 0.17);
+        }
+      } catch (err) {
+        console.warn('Audio playback blocked until user interacts:', err);
+      }
+    }
+
+    function toggleSoundAlarm() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('btn-sound-toggle');
+      const icon = document.getElementById('sound-icon');
+      const text = document.getElementById('sound-status-text');
+
+      if (soundEnabled) {
+        initAudioContext();
+        btn.className = 'flex items-center gap-2 px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all border shadow-lg cursor-pointer bg-emerald-500/20 border-emerald-500 text-emerald-300 hover:bg-emerald-500/30';
+        icon.textContent = '🔊';
+        text.textContent = 'BUNYI ALARM: AKTIF';
+        showToast('Bunyi penggera Andon diaktifkan untuk item Expired.', '🔊');
+        if (hasActiveExpiredItems) {
+          playIndustrialBeep();
+        }
+      } else {
+        btn.className = 'flex items-center gap-2 px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all border shadow-lg cursor-pointer bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700';
+        icon.textContent = '🔇';
+        text.textContent = 'BUNYI: SENYAP (MUTE)';
+        showToast('Bunyi penggera disenyapkan.', '🔇');
+      }
+    }
+
+    function triggerTestBuzzer() {
+      initAudioContext();
+      playIndustrialBeep();
+      showToast('Ujian bunyi buzzer Andon dimainkan.', '🔔');
+    }
+
+    // Periodic check every 4.5 seconds: buzz if sound is enabled AND there is >= 1 active expired item
+    function startAlarmLoop() {
+      if (alarmIntervalId) clearInterval(alarmIntervalId);
+      alarmIntervalId = setInterval(() => {
+        if (soundEnabled && hasActiveExpiredItems) {
+          playIndustrialBeep();
+        }
+      }, 4500);
+    }
+
+    // =========================================================================
+    // 4. TV MODE (FULLSCREEN FIT-TO-MONITOR)
+    // =========================================================================
+    function toggleTVMode() {
+      const isTvActive = document.body.classList.contains('tv-mode-active');
+
+      if (!isTvActive) {
+        // Switch to Andon tab first so TV always shows Live Andon
+        switchTab('andon');
+        document.body.classList.add('tv-mode-active');
+        document.getElementById('tv-mode-label').textContent = 'KELUAR TV MODE';
+
+        // Request native browser fullscreen
+        const elem = document.documentElement;
+        if (elem.requestFullscreen) {
+          elem.requestFullscreen().catch(() => {});
+        } else if (elem.webkitRequestFullscreen) {
+          elem.webkitRequestFullscreen();
+        }
+
+        // Auto-enable sound on TV Mode click (since user just interacted!)
+        if (!soundEnabled) {
+          toggleSoundAlarm();
+        }
+      } else {
+        exitTVModeUI();
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+          }
+        }
+      }
+    }
+
+    function exitTVModeUI() {
+      document.body.classList.remove('tv-mode-active');
+      document.getElementById('tv-mode-label').textContent = 'TV MODE';
+    }
+
+    // Listen if user presses ESC key to exit fullscreen
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement) {
+        exitTVModeUI();
+      }
+    });
+
+    // =========================================================================
+    // 5. CALENDAR EXPIRY CALCULATION (INCLUDES WEEKENDS AUTOMATICALLY)
+    // =========================================================================
+    function calculateDaysLeft(expiryDateStr) {
+      if (!expiryDateStr) return 0;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const parts = expiryDateStr.split('-');
+      if (parts.length !== 3) return 0;
+      const expDate = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      expDate.setHours(0, 0, 0, 0);
+
+      const diffMs = expDate.getTime() - today.getTime();
+      return Math.round(diffMs / (1000 * 60 * 60 * 24));
+    }
+
+    function enrichStockItem(log) {
+      const partInfo = masterParts.find(p => p.partNo.toUpperCase() === log.partNo.toUpperCase()) || {
+        partName: log.partName || 'Consumable Item',
+        line: log.line || 'General Line',
+        threshold: 7
+      };
+
+      const daysLeft = calculateDaysLeft(log.expiryDate);
+      const threshold = Number(partInfo.threshold) || 7;
+
+      let priority = 3;
+      let alertCode = 'OK';
+      let alertLabel = '3 - NORMAL / OK';
+
+      if (log.status !== 'ACTIVE') {
+        priority = 9;
+        alertCode = 'CLOSED';
+        alertLabel = log.status;
+      } else if (daysLeft <= 0) {
+        priority = 1;
+        alertCode = 'EXPIRED';
+        alertLabel = '1 - EXPIRED (STOP / HOLD)';
+      } else if (daysLeft <= threshold) {
+        priority = 2;
+        alertCode = 'NEAR';
+        alertLabel = '2 - NEAR EXPIRY (FEFO)';
+      }
+
+      const qtyIn = log.qtyIn !== undefined ? Number(log.qtyIn) : (Number(log.qty) || 0);
+      const qtyOut = log.qtyOut !== undefined ? Number(log.qtyOut) : 0;
+      const balance = Math.max(0, qtyIn - qtyOut);
+
+      return {
+        ...log,
+        qtyIn,
+        qtyOut,
+        qty: balance,
+        partName: partInfo.partName,
+        line: partInfo.line,
+        threshold,
+        daysLeft,
+        priority,
+        alertCode,
+        alertLabel
+      };
+    }
+
+    // =========================================================================
+    // 6. RENDER LIVE ANDON BOARD, KPI CARDS & TABLES
+    // =========================================================================
+    function renderAndonBoard() {
+      const enriched = stockLogs.map(enrichStockItem);
+      const activeItems = enriched
+        .filter(item => item.status === 'ACTIVE')
+        .sort((a, b) => {
+          if (a.priority !== b.priority) return a.priority - b.priority;
+          return a.daysLeft - b.daysLeft;
+        });
+
+      const expiredCount = activeItems.filter(i => i.alertCode === 'EXPIRED').length;
+      const nearCount = activeItems.filter(i => i.alertCode === 'NEAR').length;
+      const okCount = activeItems.filter(i => i.alertCode === 'OK').length;
+      const totalActive = activeItems.length;
+
+      // Update global expired flag for audio alarm loop
+      hasActiveExpiredItems = expiredCount > 0;
+
+      // Update KPI Numbers
+      document.getElementById('kpi-count-expired').textContent = expiredCount;
+      document.getElementById('kpi-count-near').textContent = nearCount;
+      document.getElementById('kpi-count-ok').textContent = okCount;
+      document.getElementById('kpi-count-total').textContent = totalActive;
+
+      // Toggle Blinking on KPI Cards
+      const cardExpired = document.getElementById('kpi-card-expired');
+      if (expiredCount > 0) {
+        cardExpired.classList.add('animate-expired-card');
+      } else {
+        cardExpired.classList.remove('animate-expired-card');
+      }
+
+      const cardNear = document.getElementById('kpi-card-near');
+      if (nearCount > 0) {
+        cardNear.classList.add('animate-near-card');
+      } else {
+        cardNear.classList.remove('animate-near-card');
+      }
+
+      // Render Table Rows
+      const tbody = document.getElementById('andon-table-body');
+      if (activeItems.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-16 text-center text-slate-400 text-lg">
+              ✅ Tiada item aktif dalam senarai pantauan buat masa ini.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = activeItems.map(item => {
+        let rowClass = 'bg-emerald-950/35 text-emerald-100 hover:bg-emerald-950/50';
+        let badgeClass = 'bg-emerald-600 text-white';
+        let daysText = `${item.daysLeft} HARI`;
+
+        if (item.alertCode === 'EXPIRED') {
+          rowClass = 'animate-expired-row';
+          badgeClass = 'bg-slate-950 text-red-400 border border-red-300';
+          daysText = item.daysLeft === 0 ? '0 HARI (HARI INI!)' : `${item.daysLeft} HARI`;
+        } else if (item.alertCode === 'NEAR') {
+          rowClass = 'animate-near-row';
+          badgeClass = 'bg-slate-950 text-amber-300 border border-amber-200';
+          daysText = `${item.daysLeft} HARI`;
+        }
+
+        return `
+          <tr class="${rowClass} transition-colors">
+            <td class="py-3.5 px-4 whitespace-nowrap">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs sm:text-sm font-black uppercase tracking-wide ${badgeClass}">
+                ${item.alertCode === 'EXPIRED' ? '🚨' : item.alertCode === 'NEAR' ? '⚠️' : '✅'}
+                ${item.alertLabel}
+              </span>
+            </td>
+            <td class="py-3.5 px-3 whitespace-nowrap font-extrabold">${escapeHtml(item.line)}</td>
+            <td class="py-3.5 px-3 whitespace-nowrap font-mono-num font-black">${escapeHtml(item.partNo)}</td>
+            <td class="py-3.5 px-3">${escapeHtml(item.partName)}</td>
+            <td class="py-3.5 px-3 whitespace-nowrap font-mono-num">${escapeHtml(item.lotNo)}</td>
+            <td class="py-3.5 px-3 whitespace-nowrap text-center font-mono-num">${escapeHtml(item.expiryDate)}</td>
+            <td class="py-3.5 px-3 whitespace-nowrap text-center font-mono-num text-lg sm:text-xl font-black">
+              ${daysText}
+            </td>
+            <td class="py-3.5 px-4 whitespace-nowrap text-right font-mono-num text-lg sm:text-xl font-black">
+              ${item.qty}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderInputTable() {
+      const filterStatus = document.getElementById('filter-status-select').value;
+      const enriched = stockLogs.map(enrichStockItem).sort((a, b) => a.priority - b.priority || a.daysLeft - b.daysLeft);
+      const filtered = filterStatus === 'ALL' ? enriched : enriched.filter(i => i.status === filterStatus);
+
+      document.getElementById('total-records-badge').textContent = stockLogs.filter(i => i.status === 'ACTIVE').length;
+
+      const tbody = document.getElementById('input-table-body');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-400">Tiada rekod bagi penapis ini.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => {
+        let alertBadge = `<span class="px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-950 text-emerald-300 border border-emerald-700">3 - OK</span>`;
+        if (item.status !== 'ACTIVE') {
+          alertBadge = `<span class="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-800 text-slate-400">${item.status}</span>`;
+        } else if (item.alertCode === 'EXPIRED') {
+          alertBadge = `<span class="px-2.5 py-1 rounded-md text-xs font-black bg-red-600 text-white animate-pulse">1 - EXPIRED</span>`;
+        } else if (item.alertCode === 'NEAR') {
+          alertBadge = `<span class="px-2.5 py-1 rounded-md text-xs font-black bg-amber-500 text-slate-950">2 - NEAR EXPIRY</span>`;
+        }
+
+        return `
+          <tr class="hover:bg-slate-800/50 text-slate-200">
+            <td class="py-3 px-3 font-mono-num font-bold text-white">${escapeHtml(item.lotNo)}</td>
+            <td class="py-3 px-3">
+              <div class="font-mono-num font-bold text-cyan-400">${escapeHtml(item.partNo)}</div>
+              <div class="text-xs text-slate-400">${escapeHtml(item.partName)}</div>
+            </td>
+            <td class="py-3 px-3 text-xs font-semibold">${escapeHtml(item.line)}</td>
+            <td class="py-3 px-3 font-mono-num">${escapeHtml(item.expiryDate)}</td>
+            <td class="py-3 px-3 text-center font-mono-num font-bold ${item.daysLeft <= 0 ? 'text-red-400' : item.daysLeft <= item.threshold ? 'text-amber-400' : 'text-emerald-400'}">
+              ${item.daysLeft} hari
+            </td>
+            <td class="py-3 px-3 text-center font-mono-num">
+              <input type="number" min="0" value="${item.qtyIn}" onchange="updateStockQty('${item.id}', 'qtyIn', this.value)"
+                class="w-16 px-2 py-1 text-center rounded-lg bg-slate-950 border border-slate-700 text-emerald-400 font-mono-num font-bold text-xs focus:outline-none focus:border-cyan-500" />
+            </td>
+            <td class="py-3 px-3 text-center font-mono-num">
+              <input type="number" min="0" value="${item.qtyOut}" onchange="updateStockQty('${item.id}', 'qtyOut', this.value)"
+                class="w-16 px-2 py-1 text-center rounded-lg bg-slate-950 border border-slate-700 text-amber-400 font-mono-num font-bold text-xs focus:outline-none focus:border-cyan-500" />
+            </td>
+            <td class="py-3 px-3 text-center font-mono-num font-extrabold text-cyan-400">${item.qty}</td>
+            <td class="py-3 px-3">
+              <select onchange="updateStockStatus('${item.id}', this.value)"
+                class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-white cursor-pointer">
+                <option value="ACTIVE" ${item.status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
+                <option value="CONSUMED" ${item.status === 'CONSUMED' ? 'selected' : ''}>CONSUMED</option>
+                <option value="QUARANTINE" ${item.status === 'QUARANTINE' ? 'selected' : ''}>QUARANTINE</option>
+              </select>
+            </td>
+            <td class="py-3 px-3">${alertBadge}</td>
+            <td class="py-3 px-3 text-right space-x-1 whitespace-nowrap">
+              ${item.status === 'ACTIVE' ? `
+                <button onclick="updateStockStatus('${item.id}', 'CONSUMED')" class="px-2.5 py-1 rounded-lg bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 text-xs font-bold cursor-pointer" title="Tanda habis dipakai">
+                  ✓ Habis
+                </button>
+                <button onclick="updateStockStatus('${item.id}', 'QUARANTINE')" class="px-2.5 py-1 rounded-lg bg-amber-900/60 hover:bg-amber-800 text-amber-200 text-xs font-bold cursor-pointer" title="Asingkan / Hold">
+                  ⚠ Hold
+                </button>
+              ` : ''}
+              <button onclick="deleteStockLog('${item.id}')" class="px-2 py-1 rounded-lg bg-red-950/70 hover:bg-red-800 text-red-300 text-xs font-bold cursor-pointer" title="Padam rekod">
+                🗑️
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderMasterParts() {
+      document.getElementById('total-parts-badge').textContent = masterParts.length;
+
+      // Populate dropdown in Data Input form
+      const select = document.getElementById('input-part-no');
+      select.innerHTML = masterParts.map(p =>
+        `<option value="${escapeHtml(p.partNo)}">${escapeHtml(p.partNo)} — ${escapeHtml(p.partName)} (${escapeHtml(p.line)})</option>`
+      ).join('');
+
+      // Populate Master Part Table
+      const tbody = document.getElementById('master-table-body');
+      tbody.innerHTML = masterParts.map((p, idx) => `
+        <tr class="hover:bg-slate-800/40 text-slate-200">
+          <td class="py-3 px-4 font-mono-num font-bold text-cyan-400">${escapeHtml(p.partNo)}</td>
+          <td class="py-3 px-4 font-semibold">${escapeHtml(p.partName)}</td>
+          <td class="py-3 px-4 text-slate-300">${escapeHtml(p.line)}</td>
+          <td class="py-3 px-4 text-center font-mono-num font-bold text-amber-300">${p.threshold} hari</td>
+          <td class="py-3 px-4 text-right">
+            <button onclick="deleteMasterPart(${idx})" class="px-2.5 py-1 rounded-lg bg-red-950/70 hover:bg-red-800 text-red-300 text-xs font-bold cursor-pointer">
+              Padam
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function refreshAllViews() {
+      renderMasterParts();
+      renderInputTable();
+      renderAndonBoard();
+    }
+
+    // =========================================================================
+    // 7. USER ACTIONS (ADD, UPDATE STATUS, DELETE, SWITCH TABS)
+    // =========================================================================
+    function switchTab(tabName) {
+      const views = ['andon', 'input', 'master', 'gsheet'];
+      views.forEach(v => {
+        const viewEl = document.getElementById(`view-${v}`);
+        const btnEl = document.getElementById(`tab-btn-${v}`);
+        if (v === tabName) {
+          viewEl.classList.remove('hidden');
+          btnEl.className = 'px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer bg-cyan-600 text-white shadow';
+        } else {
+          viewEl.classList.add('hidden');
+          btnEl.className = 'px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer text-slate-300 hover:bg-slate-800';
+        }
+      });
+    }
+
+    function updateFormBalance() {
+      const qtyIn = parseInt(document.getElementById('input-qty-in').value, 10) || 0;
+      const qtyOut = parseInt(document.getElementById('input-qty-out').value, 10) || 0;
+      document.getElementById('input-qty').value = Math.max(0, qtyIn - qtyOut);
+    }
+
+    function updateStockQty(id, field, value) {
+      const idx = stockLogs.findIndex(item => item.id === id);
+      if (idx !== -1) {
+        const numVal = Math.max(0, parseInt(value, 10) || 0);
+        if (stockLogs[idx].qtyIn === undefined) {
+          stockLogs[idx].qtyIn = Number(stockLogs[idx].qty) || 0;
+        }
+        if (stockLogs[idx].qtyOut === undefined) {
+          stockLogs[idx].qtyOut = 0;
+        }
+        stockLogs[idx][field] = numVal;
+        stockLogs[idx].qty = Math.max(0, stockLogs[idx].qtyIn - stockLogs[idx].qtyOut);
+        if (stockLogs[idx].qty === 0 && stockLogs[idx].status === 'ACTIVE') {
+          stockLogs[idx].status = 'CONSUMED';
+          showToast(`Balance = 0. Status automatik ditukar ke CONSUMED.`, '✓');
+        } else {
+          showToast(`Kuantiti dikemas kini (Balance: ${stockLogs[idx].qty}).`, '🔄');
+        }
+        saveState();
+        refreshAllViews();
+      }
+    }
+
+    function handleAddStock(e) {
+      e.preventDefault();
+      const lotNo = document.getElementById('input-lot').value.trim();
+      const partNo = document.getElementById('input-part-no').value.trim();
+      const expiryDate = document.getElementById('input-expiry').value;
+      const qtyIn = parseInt(document.getElementById('input-qty-in').value, 10) || 0;
+      const qtyOut = parseInt(document.getElementById('input-qty-out').value, 10) || 0;
+      const qty = Math.max(0, qtyIn - qtyOut);
+
+      if (!lotNo || !partNo || !expiryDate) return;
+
+      stockLogs.unshift({
+        id: 'log-' + Date.now(),
+        lotNo,
+        partNo,
+        expiryDate,
+        qtyIn,
+        qtyOut,
+        qty,
+        status: qty === 0 ? 'CONSUMED' : 'ACTIVE'
+      });
+
+      saveState();
+      refreshAllViews();
+      document.getElementById('input-lot').value = '';
+      document.getElementById('input-qty-in').value = 10;
+      document.getElementById('input-qty-out').value = 0;
+      updateFormBalance();
+      showToast(`Batch ${lotNo} berjaya ditambah ke Live Andon!`, '✅');
+    }
+
+    function updateStockStatus(id, newStatus) {
+      const idx = stockLogs.findIndex(item => item.id === id);
+      if (idx !== -1) {
+        stockLogs[idx].status = newStatus;
+        saveState();
+        refreshAllViews();
+        showToast(`Status dikemas kini kepada ${newStatus}.`, '🔄');
+      }
+    }
+
+    function deleteStockLog(id) {
+      stockLogs = stockLogs.filter(item => item.id !== id);
+      saveState();
+      refreshAllViews();
+      showToast('Rekod batch dipadam.', '🗑️');
+    }
+
+    function handleAddMasterPart(e) {
+      e.preventDefault();
+      const partNo = document.getElementById('mp-part-no').value.trim().toUpperCase();
+      const partName = document.getElementById('mp-part-name').value.trim();
+      const line = document.getElementById('mp-line').value.trim();
+      const threshold = parseInt(document.getElementById('mp-threshold').value, 10) || 7;
+
+      if (!partNo || !partName || !line) return;
+
+      const existingIdx = masterParts.findIndex(p => p.partNo === partNo);
+      if (existingIdx !== -1) {
+        masterParts[existingIdx] = { partNo, partName, line, threshold };
+      } else {
+        masterParts.push({ partNo, partName, line, threshold });
+      }
+
+      saveState();
+      refreshAllViews();
+      e.target.reset();
+      document.getElementById('mp-threshold').value = 7;
+      showToast(`Master Part ${partNo} disimpan.`, '⚙️');
+    }
+
+    function deleteMasterPart(index) {
+      masterParts.splice(index, 1);
+      saveState();
+      refreshAllViews();
+      showToast('Master Part dipadam.', '🗑️');
+    }
+
+    function resetToDemoData() {
+      masterParts = [...DEFAULT_MASTER_PARTS];
+      stockLogs = generateDefaultStockLogs();
+      saveState();
+      refreshAllViews();
+      showToast('Data contoh dipulihkan.', '🔄');
+    }
+
+    // =========================================================================
+    // 8. GOOGLE SHEETS CSV SYNC (OPTIONAL LIVE CLOUD LINK)
+    // =========================================================================
+    async function fetchGoogleSheetCsv(url) {
+      const msgEl = document.getElementById('gsheet-sync-msg');
+      const badgeEl = document.getElementById('sync-status-badge');
+      try {
+        const response = await fetch(url, { cache: 'no-store' });
+        if (!response.ok) throw new Error('Gagal capai URL CSV Google Sheets');
+        const csvText = await response.text();
+        const rows = parseCsvRows(csvText);
+
+        if (rows.length < 2) throw new Error('Fail CSV kosong atau format tidak sah');
+
+        // Expected columns from DATA_INPUT tab:
+        // Col 0: Batch/Lot No, Col 1: Part No, Col 2: Part Name, Col 3: Line, Col 4: Expiry Date, Col 5: Qty, Col 6: Status
+        const parsedLogs = [];
+        for (let i = 1; i < rows.length; i++) {
+          const r = rows[i];
+          const lotNo = (r[0] || '').trim();
+          const partNo = (r[1] || '').trim();
+          const expiryDate = (r[4] || '').trim();
+          if (!lotNo || !partNo || !expiryDate) continue;
+
+          const hasSplitQty = r.length >= 8;
+          const gsQtyIn = hasSplitQty ? (parseInt(r[5], 10) || 0) : (parseInt(r[5], 10) || 0);
+          const gsQtyOut = hasSplitQty ? (parseInt(r[6], 10) || 0) : 0;
+          const gsBalance = hasSplitQty ? (r[7] !== undefined && r[7].trim() !== '' ? (parseInt(r[7], 10) || 0) : Math.max(0, gsQtyIn - gsQtyOut)) : gsQtyIn;
+          const gsStatus = ((hasSplitQty ? (r[8] || r[6] || 'ACTIVE') : (r[6] || 'ACTIVE')).trim()).toUpperCase();
+
+          parsedLogs.push({
+            id: `gs-${i}`,
+            lotNo,
+            partNo,
+            partName: (r[2] || '').trim(),
+            line: (r[3] || '').trim(),
+            expiryDate,
+            qtyIn: gsQtyIn,
+            qtyOut: gsQtyOut,
+            qty: gsBalance,
+            status: ['ACTIVE', 'CONSUMED', 'QUARANTINE'].includes(gsStatus) ? gsStatus : 'ACTIVE'
+          });
+        }
+
+        stockLogs = parsedLogs;
+        refreshAllViews();
+        const timeStr = new Date().toLocaleTimeString('ms-MY');
+        msgEl.textContent = `✅ Berjaya tarik ${parsedLogs.length} rekod dari Google Sheets pada ${timeStr}.`;
+        msgEl.className = 'text-xs text-emerald-400 pt-1 font-semibold';
+        badgeEl.textContent = 'CLOUD SYNC: GOOGLE SHEETS';
+      } catch (err) {
+        console.error(err);
+        msgEl.textContent = `⚠️ Ralat sambungan Google Sheets: ${err.message}. Pastikan fail telah di-Publish to web sebagai CSV.`;
+        msgEl.className = 'text-xs text-red-400 pt-1 font-semibold';
+      }
+    }
+
+    function parseCsvRows(text) {
+      const lines = text.split(/\r?\n/);
+      return lines.map(line => {
+        const result = [];
+        let current = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === ',' && !inQuotes) {
+            result.push(current);
+            current = '';
+          } else {
+            current += ch;
+          }
+        }
+        result.push(current);
+        return result;
+      });
+    }
+
+    function saveAndSyncGoogleSheet() {
+      const url = document.getElementById('gsheet-csv-url').value.trim();
+      if (!url) {
+        showToast('Sila masukkan URL CSV Google Sheets terlebih dahulu.', '⚠️');
+        return;
+      }
+      gsheetCsvUrl = url;
+      localStorage.setItem(STORAGE_KEYS.GSHEET_URL, url);
+      fetchGoogleSheetCsv(url);
+      showToast('Menyambung ke Google Sheets...', '☁️');
+    }
+
+    function disconnectGoogleSheet() {
+      gsheetCsvUrl = '';
+      localStorage.removeItem(STORAGE_KEYS.GSHEET_URL);
+      document.getElementById('gsheet-csv-url').value = '';
+      document.getElementById('sync-status-badge').textContent = 'LIVE AUTO-CALC';
+      document.getElementById('gsheet-sync-msg').textContent = 'Mod data tempatan diaktifkan.';
+      loadState();
+      refreshAllViews();
+      showToast('Kembali menggunakan storan data tempatan.', '💻');
+    }
+
+    // =========================================================================
+    // 9. UTILITIES & BOOTSTRAP
+    // =========================================================================
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    let toastTimer = null;
+    function showToast(message, icon = '✅') {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-text').textContent = message;
+      document.getElementById('toast-icon').textContent = icon;
+      box.classList.remove('translate-y-20', 'opacity-0');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add('translate-y-20', 'opacity-0');
+      }, 3200);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      // Set default expiry date input to +7 days for convenience
+      const expInput = document.getElementById('input-expiry');
+      if (expInput) expInput.value = getRelativeDateStr(7);
+
+      loadState();
+      refreshAllViews();
+
+      // Start 1-second real-time ticking clock
+      updateRealTimeClock();
+      setInterval(updateRealTimeClock, 1000);
+
+      // Start alarm monitor loop
+      startAlarmLoop();
+
+      // If Google Sheet URL is configured, auto-sync every 30 seconds
+      if (gsheetCsvUrl) {
+        fetchGoogleSheetCsv(gsheetCsvUrl);
+      }
+      setInterval(() => {
+        if (gsheetCsvUrl) {
+          fetchGoogleSheetCsv(gsheetCsvUrl);
+        }
+      }, 30000);
+    });
+  </script>
+</body>
+</html>
