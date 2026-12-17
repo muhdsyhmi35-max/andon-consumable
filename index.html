@@ -119,12 +119,8 @@
       display: none !important;
     }
 
-    /* Viewers can update the Google Sheet only. Layout screens stay closed. */
-    #tab-btn-input,
-    #tab-btn-master,
+    /* Stock rows come from the Google Sheet. The sheet settings screen stays closed. */
     #tab-btn-gsheet,
-    #view-input,
-    #view-master,
     #view-gsheet {
       display: none !important;
     }
@@ -238,10 +234,6 @@
         <button onclick="switchTab('andon')" id="tab-btn-andon"
           class="px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer bg-cyan-600 text-white shadow">
           📺 PAPARAN LIVE ANDON
-        </button>
-        <button onclick="switchTab('input')" id="tab-btn-input"
-          class="px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer text-slate-300 hover:bg-slate-800">
-          📝 DATA INPUT STOK (<span id="total-records-badge">0</span>)
         </button>
         <button onclick="switchTab('master')" id="tab-btn-master"
           class="px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer text-slate-300 hover:bg-slate-800">
@@ -374,112 +366,6 @@
       </div>
     </main>
 
-    <!-- ===================================================================== -->
-    <!-- VIEW 2: DATA INPUT STOK (HIDDEN IN TV MODE)                           -->
-    <!-- ===================================================================== -->
-    <section id="view-input" class="hidden space-y-5">
-      
-      <!-- Add New Batch Form -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-800">
-          <div>
-            <h2 class="text-lg sm:text-xl font-extrabold text-white">➕ Tambah / Daftar Batch Consumable Baru</h2>
-            <p class="text-xs sm:text-sm text-slate-400">Masukkan maklumat stok baru masuk ke line. Baki hari & status Andon akan dikira automatik setiap hari.</p>
-          </div>
-          <button onclick="resetToDemoData()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer self-start sm:self-auto">
-            🔄 Reset Data Contoh
-          </button>
-        </div>
-
-        <form id="add-stock-form" onsubmit="handleAddStock(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-3.5 items-end">
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Batch / Lot No. *</label>
-            <input type="text" id="input-lot" required placeholder="cth: LOT-2026-88A"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
-          </div>
-
-          <div class="lg:col-span-2">
-            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Part No. (Dari Master Part) *</label>
-            <select id="input-part-no" required
-              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-500">
-              <!-- Options populated from Master Part -->
-            </select>
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Expiry Date *</label>
-            <input type="date" id="input-expiry" required
-              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Qty IN *</label>
-            <input type="number" id="input-qty-in" required min="0" value="10" oninput="updateFormBalance()"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Qty OUT *</label>
-            <input type="number" id="input-qty-out" required min="0" value="0" oninput="updateFormBalance()"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-cyan-500" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Balance</label>
-            <input type="number" id="input-qty" readonly value="10"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-cyan-400 font-mono-num font-bold text-sm focus:outline-none cursor-not-allowed" />
-          </div>
-
-          <div>
-            <button type="submit"
-              class="w-full py-2.5 px-4 rounded-xl font-extrabold text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer">
-              + SIMPAN KE ANDON
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <!-- Editable Stock Log Table -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <h3 class="text-lg font-extrabold text-white">📋 Senarai Log Stok Consumable (Semua Status)</h3>
-            <p class="text-xs text-slate-400">Tukar status kepada <span class="text-slate-200 font-bold">CONSUMED</span> (habis guna) atau <span class="text-amber-300 font-bold">QUARANTINE</span> (diasingkan) untuk keluarkan item daripada skrin Live Andon.</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <select id="filter-status-select" onchange="renderInputTable()" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-slate-200">
-              <option value="ALL">Semua Status</option>
-              <option value="ACTIVE" selected>ACTIVE Sahaja</option>
-              <option value="CONSUMED">CONSUMED</option>
-              <option value="QUARANTINE">QUARANTINE</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr class="bg-slate-950 text-slate-400 border-b border-slate-800 text-xs uppercase">
-                <th class="py-3 px-3">Batch / Lot No.</th>
-                <th class="py-3 px-3">Part No. & Nama</th>
-                <th class="py-3 px-3">Line / Station</th>
-                <th class="py-3 px-3">Expiry Date</th>
-                <th class="py-3 px-3 text-center">Days Left</th>
-                <th class="py-3 px-3 text-center">Qty IN</th>
-                <th class="py-3 px-3 text-center">Qty OUT</th>
-                <th class="py-3 px-3 text-center">Balance</th>
-                <th class="py-3 px-3">Item Status</th>
-                <th class="py-3 px-3">Andon Alert</th>
-                <th class="py-3 px-3 text-right">Tindakan Pantas</th>
-              </tr>
-            </thead>
-            <tbody id="input-table-body" class="divide-y divide-slate-800">
-              <!-- Populated by JS -->
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
 
     <!-- ===================================================================== -->
     <!-- VIEW 3: MASTER PART REFERENCE (HIDDEN IN TV MODE)                     -->
@@ -488,7 +374,7 @@
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
         <h2 class="text-lg sm:text-xl font-extrabold text-white mb-1">⚙️ Master Part & Tetapan Amaran Awal (Threshold)</h2>
         <p class="text-xs sm:text-sm text-slate-400 mb-4 pb-3 border-b border-slate-800">
-          Daftar kod part consumable, stesen terlibat, dan berapa hari sebelum expired amaran kuning (<span class="text-amber-400 font-semibold">Near Expiry</span>) perlu berkelip.
+          Apabila Part No dalam Google Sheet sepadan dengan senarai ini, amaran kuning (<span class="text-amber-400 font-semibold">Near Expiry</span>) berkelip mengikut bilangan hari di bawah. Nama part dan line tetap datang dari sheet.
         </p>
 
         <form onsubmit="handleAddMasterPart(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end mb-6">
@@ -1038,85 +924,8 @@
       }).join('');
     }
 
-    function renderInputTable() {
-      const filterStatus = document.getElementById('filter-status-select').value;
-      const enriched = stockLogs.map(enrichStockItem).sort((a, b) => a.priority - b.priority || a.daysLeft - b.daysLeft);
-      const filtered = filterStatus === 'ALL' ? enriched : enriched.filter(i => i.status === filterStatus);
-
-      document.getElementById('total-records-badge').textContent = stockLogs.filter(i => i.status === 'ACTIVE').length;
-
-      const tbody = document.getElementById('input-table-body');
-      if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-400">Tiada rekod bagi penapis ini.</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = filtered.map(item => {
-        let alertBadge = `<span class="px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-950 text-emerald-300 border border-emerald-700">3 - OK</span>`;
-        if (item.status !== 'ACTIVE') {
-          alertBadge = `<span class="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-800 text-slate-400">${item.status}</span>`;
-        } else if (item.alertCode === 'EXPIRED') {
-          alertBadge = `<span class="px-2.5 py-1 rounded-md text-xs font-black bg-red-600 text-white animate-pulse">1 - EXPIRED</span>`;
-        } else if (item.alertCode === 'NEAR') {
-          alertBadge = `<span class="px-2.5 py-1 rounded-md text-xs font-black bg-amber-500 text-slate-950">2 - NEAR EXPIRY</span>`;
-        }
-
-        return `
-          <tr class="hover:bg-slate-800/50 text-slate-200">
-            <td class="py-3 px-3 font-mono-num font-bold text-white">${escapeHtml(item.lotNo)}</td>
-            <td class="py-3 px-3">
-              <div class="font-mono-num font-bold text-cyan-400">${escapeHtml(item.partNo)}</div>
-              <div class="text-xs text-slate-400">${escapeHtml(item.partName)}</div>
-            </td>
-            <td class="py-3 px-3 text-xs font-semibold">${escapeHtml(item.line)}</td>
-            <td class="py-3 px-3 font-mono-num">${escapeHtml(item.expiryDate)}</td>
-            <td class="py-3 px-3 text-center font-mono-num font-bold ${item.daysLeft <= 0 ? 'text-red-400' : item.daysLeft <= item.threshold ? 'text-amber-400' : 'text-emerald-400'}">
-              ${item.daysLeft} hari
-            </td>
-            <td class="py-3 px-3 text-center font-mono-num">
-              <input type="number" min="0" value="${item.qtyIn}" onchange="updateStockQty('${item.id}', 'qtyIn', this.value)"
-                class="w-16 px-2 py-1 text-center rounded-lg bg-slate-950 border border-slate-700 text-emerald-400 font-mono-num font-bold text-xs focus:outline-none focus:border-cyan-500" />
-            </td>
-            <td class="py-3 px-3 text-center font-mono-num">
-              <input type="number" min="0" value="${item.qtyOut}" onchange="updateStockQty('${item.id}', 'qtyOut', this.value)"
-                class="w-16 px-2 py-1 text-center rounded-lg bg-slate-950 border border-slate-700 text-amber-400 font-mono-num font-bold text-xs focus:outline-none focus:border-cyan-500" />
-            </td>
-            <td class="py-3 px-3 text-center font-mono-num font-extrabold text-cyan-400">${item.qty}</td>
-            <td class="py-3 px-3">
-              <select onchange="updateStockStatus('${item.id}', this.value)"
-                class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-white cursor-pointer">
-                <option value="ACTIVE" ${item.status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
-                <option value="CONSUMED" ${item.status === 'CONSUMED' ? 'selected' : ''}>CONSUMED</option>
-                <option value="QUARANTINE" ${item.status === 'QUARANTINE' ? 'selected' : ''}>QUARANTINE</option>
-              </select>
-            </td>
-            <td class="py-3 px-3">${alertBadge}</td>
-            <td class="py-3 px-3 text-right space-x-1 whitespace-nowrap">
-              ${item.status === 'ACTIVE' ? `
-                <button onclick="updateStockStatus('${item.id}', 'CONSUMED')" class="px-2.5 py-1 rounded-lg bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 text-xs font-bold cursor-pointer" title="Tanda habis dipakai">
-                  ✓ Habis
-                </button>
-                <button onclick="updateStockStatus('${item.id}', 'QUARANTINE')" class="px-2.5 py-1 rounded-lg bg-amber-900/60 hover:bg-amber-800 text-amber-200 text-xs font-bold cursor-pointer" title="Asingkan / Hold">
-                  ⚠ Hold
-                </button>
-              ` : ''}
-              <button onclick="deleteStockLog('${item.id}')" class="px-2 py-1 rounded-lg bg-red-950/70 hover:bg-red-800 text-red-300 text-xs font-bold cursor-pointer" title="Padam rekod">
-                🗑️
-              </button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
     function renderMasterParts() {
       document.getElementById('total-parts-badge').textContent = masterParts.length;
-
-      // Populate dropdown in Data Input form
-      const select = document.getElementById('input-part-no');
-      select.innerHTML = masterParts.map(p =>
-        `<option value="${escapeHtml(p.partNo)}">${escapeHtml(p.partNo)} — ${escapeHtml(p.partName)} (${escapeHtml(p.line)})</option>`
-      ).join('');
 
       // Populate Master Part Table
       const tbody = document.getElementById('master-table-body');
@@ -1137,7 +946,6 @@
 
     function refreshAllViews() {
       renderMasterParts();
-      renderInputTable();
       renderAndonBoard();
     }
 
@@ -1145,7 +953,7 @@
     // 7. USER ACTIONS (ADD, UPDATE STATUS, DELETE, SWITCH TABS)
     // =========================================================================
     function switchTab(tabName) {
-      const views = ['andon', 'input', 'master', 'gsheet'];
+      const views = ['andon', 'master', 'gsheet'];
       views.forEach(v => {
         const viewEl = document.getElementById(`view-${v}`);
         const btnEl = document.getElementById(`tab-btn-${v}`);
@@ -1157,83 +965,6 @@
           btnEl.className = 'px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-all cursor-pointer text-slate-300 hover:bg-slate-800';
         }
       });
-    }
-
-    function updateFormBalance() {
-      const qtyIn = parseInt(document.getElementById('input-qty-in').value, 10) || 0;
-      const qtyOut = parseInt(document.getElementById('input-qty-out').value, 10) || 0;
-      document.getElementById('input-qty').value = Math.max(0, qtyIn - qtyOut);
-    }
-
-    function updateStockQty(id, field, value) {
-      const idx = stockLogs.findIndex(item => item.id === id);
-      if (idx !== -1) {
-        const numVal = Math.max(0, parseInt(value, 10) || 0);
-        if (stockLogs[idx].qtyIn === undefined) {
-          stockLogs[idx].qtyIn = Number(stockLogs[idx].qty) || 0;
-        }
-        if (stockLogs[idx].qtyOut === undefined) {
-          stockLogs[idx].qtyOut = 0;
-        }
-        stockLogs[idx][field] = numVal;
-        stockLogs[idx].qty = Math.max(0, stockLogs[idx].qtyIn - stockLogs[idx].qtyOut);
-        if (stockLogs[idx].qty === 0 && stockLogs[idx].status === 'ACTIVE') {
-          stockLogs[idx].status = 'CONSUMED';
-          showToast(`Balance = 0. Status automatik ditukar ke CONSUMED.`, '✓');
-        } else {
-          showToast(`Kuantiti dikemas kini (Balance: ${stockLogs[idx].qty}).`, '🔄');
-        }
-        saveState();
-        refreshAllViews();
-      }
-    }
-
-    function handleAddStock(e) {
-      e.preventDefault();
-      const lotNo = document.getElementById('input-lot').value.trim();
-      const partNo = document.getElementById('input-part-no').value.trim();
-      const expiryDate = document.getElementById('input-expiry').value;
-      const qtyIn = parseInt(document.getElementById('input-qty-in').value, 10) || 0;
-      const qtyOut = parseInt(document.getElementById('input-qty-out').value, 10) || 0;
-      const qty = Math.max(0, qtyIn - qtyOut);
-
-      if (!lotNo || !partNo || !expiryDate) return;
-
-      stockLogs.unshift({
-        id: 'log-' + Date.now(),
-        lotNo,
-        partNo,
-        expiryDate,
-        qtyIn,
-        qtyOut,
-        qty,
-        status: qty === 0 ? 'CONSUMED' : 'ACTIVE'
-      });
-
-      saveState();
-      refreshAllViews();
-      document.getElementById('input-lot').value = '';
-      document.getElementById('input-qty-in').value = 10;
-      document.getElementById('input-qty-out').value = 0;
-      updateFormBalance();
-      showToast(`Batch ${lotNo} berjaya ditambah ke Live Andon!`, '✅');
-    }
-
-    function updateStockStatus(id, newStatus) {
-      const idx = stockLogs.findIndex(item => item.id === id);
-      if (idx !== -1) {
-        stockLogs[idx].status = newStatus;
-        saveState();
-        refreshAllViews();
-        showToast(`Status dikemas kini kepada ${newStatus}.`, '🔄');
-      }
-    }
-
-    function deleteStockLog(id) {
-      stockLogs = stockLogs.filter(item => item.id !== id);
-      saveState();
-      refreshAllViews();
-      showToast('Rekod batch dipadam.', '🗑️');
     }
 
     function handleAddMasterPart(e) {
@@ -1266,15 +997,6 @@
       showToast('Master Part dipadam.', '🗑️');
     }
 
-    function resetToDemoData() {
-      masterParts = [...DEFAULT_MASTER_PARTS];
-      stockLogs = generateDefaultStockLogs();
-      saveState();
-      refreshAllViews();
-      showToast('Data contoh dipulihkan.', '🔄');
-    }
-
-    // =========================================================================
     // 8. GOOGLE SHEETS CSV SYNC (OPTIONAL LIVE CLOUD LINK)
     // =========================================================================
     function liveSheetCsvUrl() {
@@ -1521,9 +1243,6 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      // Set default expiry date input to +7 days for convenience
-      const expInput = document.getElementById('input-expiry');
-      if (expInput) expInput.value = getRelativeDateStr(7);
 
       loadState();
       refreshAllViews();
