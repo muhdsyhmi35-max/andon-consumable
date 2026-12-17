@@ -119,6 +119,16 @@
       display: none !important;
     }
 
+    /* Viewers can update the Google Sheet only. Layout screens stay closed. */
+    #tab-btn-input,
+    #tab-btn-master,
+    #tab-btn-gsheet,
+    #view-input,
+    #view-master,
+    #view-gsheet {
+      display: none !important;
+    }
+
     body.tv-mode-active #andon-board-wrapper {
       flex: 1;
       display: flex;
@@ -358,7 +368,7 @@
             </span>
           </div>
           <div class="text-slate-400 font-mono-num text-xs">
-            Auto-Sort: Tahap Kritikal &rarr; Baki Hari Terendah
+            Data dari Google Sheet · Reka letak dikunci
           </div>
         </footer>
       </div>
