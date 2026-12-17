@@ -34,11 +34,13 @@
     @keyframes expiredRowBlink {
       0%, 49% {
         background-color: #DC2626; /* Vivid Red */
+        border-color: #DC2626;
         color: #FFFFFF;
         box-shadow: inset 0 0 24px rgba(255, 255, 255, 0.25);
       }
       50%, 100% {
         background-color: #7F1D1D; /* Deep Crimson */
+        border-color: #7F1D1D;
         color: #FEE2E2;
         box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.5);
       }
@@ -60,35 +62,21 @@
     }
 
     @keyframes nearExpiryRowBlink {
-      0%, 100% {
+      0%, 49% {
         background-color: #F59E0B; /* Vivid Amber */
-        color: #090D16;
-      }
-      50% {
-        background-color: #B45309; /* Deep Amber */
-        color: #FEF3C7;
-      }
-    }
-
-    @keyframes nearExpiryCardBlink {
-      0%, 100% {
-        background-color: #F59E0B;
         border-color: #F59E0B;
         color: #090D16;
       }
-      50% {
-        background-color: #B45309;
+      50%, 100% {
+        background-color: #B45309; /* Deep Amber */
         border-color: #B45309;
         color: #FEF3C7;
       }
     }
 
-    .animate-expired-row {
-      animation: expiredRowBlink 1.1s infinite ease-in-out;
-    }
-
+    .animate-expired-row,
     .animate-expired-card {
-      animation: expiredCardBlink 1.1s infinite ease-in-out;
+      animation: expiredRowBlink 1.1s infinite linear;
     }
 
     .animate-expired-card *,
@@ -97,12 +85,9 @@
       transition: none !important;
     }
 
-    .animate-near-row {
-      animation: nearExpiryRowBlink 1.8s infinite ease-in-out;
-    }
-
+    .animate-near-row,
     .animate-near-card {
-      animation: nearExpiryCardBlink 1.8s infinite ease-in-out;
+      animation: nearExpiryRowBlink 1.8s infinite linear;
     }
 
     /* TV Mode Fit-to-Screen Layout */
@@ -799,20 +784,11 @@
       document.getElementById('kpi-count-ok').textContent = okCount;
       document.getElementById('kpi-count-total').textContent = totalActive;
 
-      // Toggle Blinking on KPI Cards
+      const blinkDelay = (periodMs) => `${-((performance.now() % periodMs) / 1000)}s`;
+      const expiredDelay = blinkDelay(1100);
+      const nearDelay = blinkDelay(1800);
       const cardExpired = document.getElementById('kpi-card-expired');
-      if (expiredCount > 0) {
-        cardExpired.classList.add('animate-expired-card');
-      } else {
-        cardExpired.classList.remove('animate-expired-card');
-      }
-
       const cardNear = document.getElementById('kpi-card-near');
-      if (nearCount > 0) {
-        cardNear.classList.add('animate-near-card');
-      } else {
-        cardNear.classList.remove('animate-near-card');
-      }
 
       // Render Table Rows
       const tbody = document.getElementById('andon-table-body');
@@ -829,6 +805,8 @@
             </td>
           </tr>
         `;
+        syncAlertCard(cardExpired, 'animate-expired-card', expiredCount > 0, expiredDelay);
+        syncAlertCard(cardNear, 'animate-near-card', nearCount > 0, nearDelay);
         return;
       }
 
@@ -837,18 +815,21 @@
         let badgeClass = 'bg-emerald-600 text-white';
         let daysText = `${item.daysLeft} HARI`;
 
+        let blinkStyle = '';
         if (item.alertCode === 'EXPIRED') {
           rowClass = 'animate-expired-row';
+          blinkStyle = `animation-delay:${expiredDelay}`;
           badgeClass = 'bg-slate-950 text-red-400 border border-red-300';
           daysText = item.daysLeft === 0 ? '0 HARI (HARI INI!)' : `${item.daysLeft} HARI`;
         } else if (item.alertCode === 'NEAR') {
           rowClass = 'animate-near-row';
+          blinkStyle = `animation-delay:${nearDelay}`;
           badgeClass = 'bg-slate-950 text-amber-300 border border-amber-200';
           daysText = `${item.daysLeft} HARI`;
         }
 
         return `
-          <tr class="${rowClass} transition-colors">
+          <tr class="${rowClass}" style="${blinkStyle}">
             <td class="py-3.5 px-4 whitespace-nowrap">
               <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs sm:text-sm font-black uppercase tracking-wide ${badgeClass}">
                 ${item.alertCode === 'EXPIRED' ? '🚨' : item.alertCode === 'NEAR' ? '⚠️' : '✅'}
@@ -869,6 +850,17 @@
           </tr>
         `;
       }).join('');
+      syncAlertCard(cardExpired, 'animate-expired-card', expiredCount > 0, expiredDelay);
+      syncAlertCard(cardNear, 'animate-near-card', nearCount > 0, nearDelay);
+    }
+
+    function syncAlertCard(el, className, active, delay) {
+      el.classList.remove(className);
+      el.style.animationDelay = '';
+      if (!active) return;
+      void el.offsetWidth;
+      el.style.animationDelay = delay;
+      el.classList.add(className);
     }
 
     function refreshAllViews() {
